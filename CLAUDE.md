@@ -69,7 +69,7 @@ Songs are imported from Chosic-format CSV files, exported by [Chosic](https://ww
 
 ## DJ playlist sync
 
-Rhys's own workflow, outside the `spotdl` package (the `/dj-sync` skill drives it):
+Rhys's own workflow, outside the `spotdl` package. The project skill `.claude/skills/dj-sync/` (`/dj-sync`) drives it:
 
 - `scripts/playlists.tsv`: the synced playlists, one per line, tab-separated: folder key (the folder under `~/Library/Mobile Documents/com~apple~CloudDocs/Documents/DJ Music/spotdl/`), CSV filename (only used with Chosic exports), Spotify playlist ID. `uv run --frozen python scripts/export_playlists.py --list` prints every playlist ID.
 - `scripts/export_playlists.py`: writes one CSV per playlist. One-time setup: a Spotify app with redirect URI `http://127.0.0.1:9900/`, its client ID in `~/.spotdl/spotify.json` (`{"client_id": "..."}`). The first run opens a browser login (PKCE); the token is cached in `~/.spotdl/spotify-token.json` and refreshed after that. It reads `/playlists/{id}/items`; the old `/tracks` endpoint returns 403 for personal apps.
