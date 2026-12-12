@@ -1,11 +1,16 @@
 #!/usr/bin/env zsh
 #
-# Download DJ playlists from Chosic CSV exports into their iCloud folders.
+# Download DJ playlists from Spotify into their iCloud folders.
 #
 # Usage:  ./scripts/download-playlists.zsh [playlist-key ...]
 #
-# With no arguments, every playlist below is processed. Pass one or more folder
-# keys to do a subset, e.g.:
+# Each run first exports fresh CSVs from Spotify into .spotdl-exports/ with
+# scripts/export_playlists.py (one-time setup in its docstring). To use Chosic
+# exports instead, point SPOTDL_CSV_DIR at their folder, e.g.
+# SPOTDL_CSV_DIR=~/Downloads; the export step is then skipped.
+#
+# Playlists are listed in scripts/playlists.tsv. With no arguments, every one is
+# processed. Pass one or more folder keys to do a subset, e.g.:
 #
 #     ./scripts/download-playlists.zsh jersey_club misc_dj
 #
@@ -20,7 +25,8 @@ setopt no_nomatch
 REPO="${0:A:h:h}"
 cd "$REPO" || { print -u2 "cannot cd to repo: $REPO"; exit 1 }
 
-DOWNLOADS="${SPOTDL_CSV_DIR:-$HOME/Downloads}"
+EXPORT_DIR="$REPO/.spotdl-exports"
+CSV_DIR="${SPOTDL_CSV_DIR:-$EXPORT_DIR}"
 OUTPUT_ROOT="${SPOTDL_OUTPUT_ROOT:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents/DJ Music/spotdl}"
 LOG_DIR="${SPOTDL_LOG_DIR:-$REPO/.spotdl-logs}"
 
@@ -31,16 +37,13 @@ LOG_DIR="${SPOTDL_LOG_DIR:-$REPO/.spotdl-logs}"
 typeset -a YTDLP_FLAGS
 [[ -n "${SPOTDL_YTDLP_ARGS:-}" ]] && YTDLP_FLAGS=(--yt-dlp-args "$SPOTDL_YTDLP_ARGS")
 
-# folder_key <TAB> csv filename
+# folder_key <TAB> csv filename, from playlists.tsv. Its third column, the
+# Spotify playlist ID, is read only by the exporter.
 typeset -a PLAYLISTS
-PLAYLISTS=(
-  "ecstasy_house	Ecstacy House.csv"
-  "misc_dj	Misc. DJ .csv"
-  "trenning_music	trenning music.csv"
-  "jersey_club	Jersey Club.csv"
-  "heavy_edm	Library_ Heavy EDM.csv"
-  "early_evening_house	Early Evening House.csv"
-)
+while IFS=$'\t' read -r key csv _id; do
+  [[ -z "$key" || "$key" == \#* ]] && continue
+  PLAYLISTS+=("$key	$csv")
+done < "$REPO/scripts/playlists.tsv"
 
 count_files() {
   [[ -d "$1" ]] && print -r -- "$(ls -1 "$1" 2>/dev/null | wc -l | tr -d ' ')" || print -r -- 0
@@ -67,13 +70,21 @@ command -v deno >/dev/null || print -u2 "warning: deno not on PATH; yt-dlp canno
 
 mkdir -p "$LOG_DIR"
 
+if [[ -z "${SPOTDL_CSV_DIR:-}" ]]; then
+  print -r -- "Exporting playlists from Spotify into $EXPORT_DIR"
+  mkdir -p "$EXPORT_DIR"
+  rm -f "$EXPORT_DIR"/*.csv
+  uv run --frozen python scripts/export_playlists.py --out-dir "$EXPORT_DIR" "${SELECTED[@]%%$'\t'*}" \
+    || print -u2 "warning: Spotify export failed for some playlists; they will be skipped"
+fi
+
 typeset -a SUMMARY
 overall=0
 
 for entry in "${SELECTED[@]}"; do
   key="${entry%%$'\t'*}"
   csv="${entry#*$'\t'}"
-  csv_path="$DOWNLOADS/$csv"
+  csv_path="$CSV_DIR/$csv"
   out_dir="$OUTPUT_ROOT/$key"
   log="$LOG_DIR/$key.log"
 

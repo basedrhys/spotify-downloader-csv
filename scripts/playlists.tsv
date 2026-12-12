@@ -1,0 +1,14 @@
+# Playlists synced by download-playlists.zsh and export_playlists.py, one per line:
+# folder key, CSV filename (as Chosic names its export), Spotify playlist ID; tab-separated.
+# Find an ID with: uv run --frozen python scripts/export_playlists.py --list
+ecstasy_house	Ecstacy House.csv	40tjwXJWxx1tFgpI7KM5Yd
+misc_dj	Misc. DJ .csv	2bqlP6EOy9QcntxXmkbh82
+trenning_music	trenning music.csv	58RxrcQ16I6JAKj0awGIjZ
+jersey_club	Jersey Club.csv	235DXCsev3oJJDGGUeZF76
+heavy_edm	Library_ Heavy EDM.csv	4H76HpiSlUqrbRwRIK8C3H
+early_evening_house	Early Evening House.csv	2rkT4BxEBtGHVTFdswICn5
+soiree	Soirée .csv	35Xqm5ax2uw3JkXMBDyO68
+picnic	Picnic.csv	14jnMXDtxYCKrldDR6AU5L
+disco	Disco.csv	2VdgsuBT52wQyiNPK7Ptve
+dj_set_staging_spotify	DJ Set Staging.csv	7fI6kXw2J6dSQXmEdQXELZ
+boat_party	BOAT PLAYLIST.csv	3SiQ4fcHwoWAXORVjv38IT

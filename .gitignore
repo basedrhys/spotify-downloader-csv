@@ -21,6 +21,7 @@
 .spotdl-cache
 .syncedlyrics
 .spotdl-logs/
+.spotdl-exports/
 
 # Docs
 docs/source/_build/
