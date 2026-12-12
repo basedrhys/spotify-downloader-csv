@@ -12,8 +12,7 @@
 # Re-running is safe: spotdl skips songs whose output file already exists, so
 # only missing tracks are fetched.
 #
-# See docs/youtube-download-findings.md for why player_client=web_embedded is
-# needed and what to do if downloads start failing again.
+# If downloads start failing, read docs/youtube-download-findings.md first.
 
 set -u
 setopt no_nomatch
@@ -25,10 +24,12 @@ DOWNLOADS="${SPOTDL_CSV_DIR:-$HOME/Downloads}"
 OUTPUT_ROOT="${SPOTDL_OUTPUT_ROOT:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents/DJ Music/spotdl}"
 LOG_DIR="${SPOTDL_LOG_DIR:-$REPO/.spotdl-logs}"
 
-# Passed explicitly rather than relying on ~/.spotdl/config.json, so this script
-# still works on a machine where that config has not been set up. YouTube's PO
-# Token experiment breaks the default web_music client.
-YTDLP_ARGS='--extractor-args "youtube:player_client=web_embedded"'
+# Extra yt-dlp arguments, such as a player_client override when YouTube breaks
+# yt-dlp's default clients. None by default: since 2026-12, yt-dlp's own client
+# choice is the one that still gets audio. Keep yt_dlp_args unset in
+# ~/.spotdl/config.json too, or it applies whenever this is empty.
+typeset -a YTDLP_FLAGS
+[[ -n "${SPOTDL_YTDLP_ARGS:-}" ]] && YTDLP_FLAGS=(--yt-dlp-args "$SPOTDL_YTDLP_ARGS")
 
 # folder_key <TAB> csv filename
 typeset -a PLAYLISTS
@@ -59,6 +60,7 @@ else
   SELECTED=("${PLAYLISTS[@]}")
 fi
 
+# --frozen on every uv run: use uv.lock as committed, never re-resolve it.
 command -v uv >/dev/null || { print -u2 "uv not found on PATH"; exit 1 }
 command -v ffmpeg >/dev/null || print -u2 "warning: ffmpeg not on PATH; spotdl may fail to convert"
 command -v deno >/dev/null || print -u2 "warning: deno not on PATH; yt-dlp cannot solve JS challenges"
@@ -93,16 +95,16 @@ for entry in "${SELECTED[@]}"; do
 
   if [[ -n "${SPOTDL_DRY_RUN:-}" ]]; then
     print -r -- "  DRY RUN, would execute:"
-    print -r -- "    uv run spotdl download ${(q)csv_path} --output ${(q)out_dir} --yt-dlp-args ${(q)YTDLP_ARGS}"
+    print -r -- "    uv run --frozen spotdl download ${(q)csv_path} --output ${(q)out_dir} ${(q)YTDLP_FLAGS[@]}"
     SUMMARY+=("$key	dry-run	$before files already present")
     continue
   fi
 
   mkdir -p "$out_dir"
 
-  uv run spotdl download "$csv_path" \
+  uv run --frozen spotdl download "$csv_path" \
     --output "$out_dir" \
-    --yt-dlp-args "$YTDLP_ARGS" 2>&1 | tee "$log"
+    "${YTDLP_FLAGS[@]}" 2>&1 | tee "$log"
   rc=${pipestatus[1]}
 
   after=$(count_files "$out_dir")

@@ -177,11 +177,35 @@ The tests that stream a YouTube URL through FFmpeg (`test_ffmpeg.py::test_conver
 
 **If this returns:** same order as section 3. Update yt-dlp, then probe with `-g` across clients. A PO token provider plugin is still the durable fix.
 
+## 5. Challenge solver broken, then `web_embedded` SABR-only (FIXED by upgrading yt-dlp and dropping the client override)
+
+Investigated 2026-12-11 during the first sync that exported playlists straight from Spotify (`scripts/export_playlists.py`). Environment: yt-dlp `2026.08.19` → `2026.12.06`, yt-dlp-ejs `0.8.0` → `0.9.0`, Deno `2.9.5`.
+
+**Symptom:** every new track failed, 29 of 29 across five playlists, with the generic `AudioProviderError: YT-DLP download error - <url>`.
+
+**Root cause, two layers.** First, YouTube shipped player `b6fad11a`, and the yt-dlp-ejs `0.8.0` solver crashed inside Deno on it. `yt-dlp -v` logged `Signature solving failed` and `n challenge solving failed`, then `Only images are available for download`. Upgrading yt-dlp cleared that and exposed the second layer: the section 4 `web_embedded` warning (`Some web_embedded client https formats have been skipped as they are missing a URL ... SABR-only streaming experiment`), now on every video tried, not a shifting subset.
+
+**Fix:** upgrade yt-dlp to `2026.12.06` and yt-dlp-ejs to `0.9.0` in `uv.lock`, and stop forcing a client. `scripts/download-playlists.zsh` no longer passes `--yt-dlp-args` (set `SPOTDL_YTDLP_ARGS` to pass some), and `~/.spotdl/config.json` has `"yt_dlp_args": null`. On a video that had failed, with yt-dlp `2026.11.23`, `-f bestaudio -g` per client:
+
+| Client | Result |
+| --- | --- |
+| default (no override) | format 251, opus, 133 kbps |
+| `web_embedded`, `tv_simply`, `web_safari`, `mweb`, `android_vr`, `ios`, `web_music` | `Requested format is not available` |
+| `tv` | `The page needs to be reloaded` |
+
+yt-dlp `2026.12.06` drops Python 3.10, so the lock keeps `2026.10.21` and yt-dlp-ejs `0.8.0` behind a `python_full_version < '3.11'` marker. A 3.10 environment therefore still has the broken solver.
+
+**Result:** the retry downloaded all 29 tracks. The only remaining failure is `LookupError: No results found` for one song YouTube Music doesn't have. All 29 files are 112–321 s long, 129–137 kbps, with cover art.
+
+**If this returns:** update yt-dlp first, then probe every client with `-g`, including the default. A forced client that rescued one round can be the one that fails in the next.
+
 ### Running downloads inside a Claude Code session
 
 The Apple Claude Code (ACC) network proxy allows only listed domains. Search and metadata need `music.youtube.com` and `www.youtube.com` (allowlisted 2026-08-21). The audio comes from `*.googlevideo.com` and cover art from `i.ytimg.com`. Until `googlevideo.com` and `ytimg.com` were allowlisted on 2026-10-08, transfers failed with `Unable to connect to proxy ... Tunnel connection failed: 403 Forbidden`, a failure spotdl's generic wrapper (section 3) also hides. The 2026-08-21 session's proxy log shows the same `googlevideo.com` blocks. Lyrics hosts (`api.genius.com`, `www.musixmatch.com`, `www.azlyrics.com`) stay blocked. That only leaves lyrics out, and the existing files checked had none.
 
 Claude Code sessions on this machine have `UV_DEFAULT_INDEX` and `UV_INDEX_URL` set to the internal mirror. They are not set in `~/.zshrc`, `~/.zprofile`, `~/.zshenv` or `~/.config/uv/uv.toml`. This repo resolves from public PyPI, but in those sessions a plain `uv run` or `uv lock` re-locks all 117 package sources onto the mirror. Run with `UV_FROZEN=1` instead, e.g. `UV_FROZEN=1 ./scripts/download-playlists.zsh`. The proxy also blocks `files.pythonhosted.org`, so a lock update inside a session has to resolve through the mirror and then point the registry and file URLs back at `pypi.org` and `files.pythonhosted.org`. The mirror serves the same files at the same paths with the same hashes, so the diff for this upgrade was just 6 changed lines.
+
+Since 2026-12-11, `scripts/download-playlists.zsh` passes `--frozen` to every `uv run`, so it no longer needs `UV_FROZEN=1`. `files.pythonhosted.org` was allowlisted the same day, so a lock update can now resolve straight from public PyPI: `UV_DEFAULT_INDEX= UV_INDEX_URL= uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs`. The Spotify export needs `api.spotify.com` and `accounts.spotify.com`, allowlisted the same day.
 
 ## Diagnostic techniques that worked
 
